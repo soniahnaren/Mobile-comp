@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cellular Frequency Reuse &amp; Interference Simulator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+        <polygon points="20,2 36,11 36,29 20,38 4,29 4,11" fill="#1c75bc"/>
+        <polygon points="20,10 28,14.5 28,25.5 20,30 12,25.5 12,14.5" fill="#fff" opacity=".9"/>
+        <circle cx="20" cy="20" r="3.5" fill="#1c75bc"/>
+      </svg>
+      <div>
+        <h1>Cellular Frequency Reuse &amp; Interference Simulator</h1>
+        <p class="sub">Wireless Communication · interactive learning tool</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="btnSave" class="btn" type="button">Save to compare</button>
+      <button id="btnCsv" class="btn btn-primary" type="button">Export CSV</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- MODULE 1: configuration -->
+    <aside class="panel controls" aria-label="Network configuration">
+      <h2><span class="step">1</span> Network configuration</h2>
+
+      <div class="field">
+        <label for="N">Cluster size N</label>
+        <select id="N"></select>
+        <small class="help">Only values of N = i² + ij + j² form a valid reuse pattern.</small>
+      </div>
+
+      <div class="field">
+        <label for="R">Cell radius R <output id="R_out"></output></label>
+        <input type="range" id="R" min="0.5" max="10" step="0.1">
+      </div>
+
+      <div class="field">
+        <label for="Pt"><span>Transmit power P<sub>t</sub></span> <output id="Pt_out"></output></label>
+        <input type="range" id="Pt" min="20" max="50" step="1">
+      </div>
+
+      <div class="field">
+        <label for="S">Total channels S</label>
+        <input type="number" id="S" min="50" max="1000" step="1">
+      </div>
+
+      <div class="field">
+        <label for="rings">Grid size <output id="rings_out"></output></label>
+        <input type="range" id="rings" min="2" max="6" step="1">
+      </div>
+
+      <h3>Propagation</h3>
+      <div class="field">
+        <label for="model">Propagation model</label>
+        <select id="model">
+          <option value="logdist">Log-distance</option>
+          <option value="free">Free-space</option>
+          <option value="hata">Okumura–Hata (urban)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="n">Path-loss exponent n <output id="n_out"></output></label>
+        <input type="range" id="n" min="2" max="5" step="0.1">
+        <small class="help">Used by the textbook SIR formula and the log-distance model.</small>
+      </div>
+
+      <div class="field">
+        <label for="f">Carrier frequency (MHz)</label>
+        <input type="number" id="f" min="150" max="2000" step="1">
+      </div>
+
+      <div id="hataFields" class="field-row">
+        <div class="field">
+          <label for="hb">BS height (m)</label>
+          <input type="number" id="hb" min="30" max="200" step="1">
+        </div>
+        <div class="field">
+          <label for="hm">Mobile height (m)</label>
+          <input type="number" id="hm" min="1" max="10" step="0.1">
+        </div>
+      </div>
+
+      <h3>Receiver noise</h3>
+      <div class="field-row">
+        <div class="field">
+          <label for="bw">Bandwidth (kHz)</label>
+          <input type="number" id="bw" min="10" max="20000" step="1">
+        </div>
+        <div class="field">
+          <label for="nf">Noise figure (dB)</label>
+          <input type="number" id="nf" min="0" max="20" step="0.1">
+        </div>
+      </div>
+
+      <div id="errors" class="errors" role="alert"></div>
+      <button id="btnReset" class="btn btn-ghost" type="button">Reset to defaults</button>
+    </aside>
+
+    <section class="main-col">
+      <!-- MODULE 2: reuse map -->
+      <div class="panel">
+        <div class="panel-head">
+          <h2><span class="step">2</span> Frequency reuse map</h2>
+          <div class="toolbar">
+            <div class="seg" role="group" aria-label="Map colouring">
+              <button type="button" data-mode="groups" class="active">Channel groups</button>
+              <button type="button" data-mode="sinr">Interference (SINR)</button>
+            </div>
+            <label class="chk"><input type="checkbox" id="showD" checked> Show reuse distance</label>
+          </div>
+        </div>
+        <div class="map-wrap" id="mapWrap">
+          <canvas id="map" aria-label="Hexagonal cell map"></canvas>
+          <div id="tooltip" class="tooltip" hidden></div>
+        </div>
+        <div id="legend" class="legend"></div>
+        <p class="hint">Click a cell to select it and highlight its co-channel cells. Cells near the edge of the grid have fewer interferers, so the centre cell is the most realistic.</p>
+      </div>
+
+      <!-- MODULE 3: metrics -->
+      <div class="panel">
+        <h2><span class="step">3</span> Interference &amp; signal quality <span id="selLabel" class="muted"></span></h2>
+        <div id="cards" class="cards"></div>
+        <div id="warnings" class="warnings"></div>
+      </div>
+
+      <!-- MODULE 4: evaluation -->
+      <div class="two-col">
+        <div class="panel">
+          <h2><span class="step">4</span> SIR vs cluster size</h2>
+          <div class="chart-wrap"><canvas id="chart" aria-label="SIR against cluster size chart"></canvas></div>
+        </div>
+        <div class="panel">
+          <h2>Compare configurations</h2>
+          <div id="compare"></div>
+        </div>
+      </div>
+
+      <details class="panel how">
+        <summary>How it works: formulas used</summary>
+        <div class="how-grid">
+          <div>
+            <h4>Reuse pattern</h4>
+            <p>N = i² + ij + j². Starting from a cell, move <em>i</em> cells along one direction, turn 60° and move <em>j</em> cells to reach the nearest co-channel cell. The S channels are split into N groups, so each cell gets about S / N channels.</p>
+          </div>
+          <div>
+            <h4>Reuse distance</h4>
+            <p>D = R·√(3N), co-channel reuse ratio Q = D / R = √(3N).</p>
+          </div>
+          <div>
+            <h4>Textbook SIR</h4>
+            <p>SIR = (D/R)ⁿ / i₀ with i₀ = 6 first-tier interferers, user at the cell edge.</p>
+          </div>
+          <div>
+            <h4>Simulated SIR / SINR</h4>
+            <p>Signal S = P<sub>t</sub> − PL(R). Interference I = sum of power from <em>every</em> co-channel cell in the grid. Evaluated at all 6 corners of the cell and the worst corner is reported. Noise = −174 dBm/Hz + 10·log₁₀(B) + NF. SINR = S / (I + Noise).</p>
+          </div>
+          <div>
+            <h4>Path-loss models</h4>
+            <p><b>Free-space:</b> 20log d + 20log f + 32.44 (d km, f MHz).<br>
+               <b>Log-distance:</b> PL(d₀) + 10n·log(d/d₀), d₀ = 100 m.<br>
+               <b>Okumura–Hata urban:</b> 69.55 + 26.16log f − 13.82log h<sub>b</sub> − a(h<sub>m</sub>) + (44.9 − 6.55log h<sub>b</sub>)log d.</p>
+          </div>
+          <div>
+            <h4>Quality rating (SINR)</h4>
+            <p><span class="badge good">Good</span> ≥ 18 dB &nbsp; <span class="badge fair">Fair</span> 10–18 dB &nbsp; <span class="badge poor">Poor</span> &lt; 10 dB. 18 dB is the classic target for acceptable voice quality.</p>
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="foot">Cellular Frequency Reuse and Interference Simulator · Wireless Communication project</footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/reuse.js"></script>
+  <script src="js/interference.js"></script>
+  <script src="js/visual.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
